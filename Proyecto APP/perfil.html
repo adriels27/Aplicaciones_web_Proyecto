@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi Perfil - Uleam Cursos</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header>
+    <div class="logo-container">
+      <img src="assets/logouleam.png" alt="Logo Uleam" class="logo">
+    </div>
+    <nav class="navbar">
+      <ul>
+        <li><a href="index.html">Inicio</a></li>
+        <li><a href="cursos.html">Cursos</a></li>
+        <li><a href="perfil.html" class="active">Mi perfil</a></li>
+        <li><a href="#" id="logoutBtn">Cerrar sesión</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Mi Perfil</h1>
+
+    <!-- Datos personales -->
+    <section class="perfil-section">
+      <h2>Datos personales</h2>
+      <form id="perfilForm" class="formulario">
+        <label for="nombre">Nombre completo:</label>
+        <input type="text" id="nombre" readonly>
+
+        <label for="correo">Correo institucional:</label>
+        <input type="email" id="correo" readonly>
+
+        <label for="telefono">Número de celular:</label>
+        <input type="tel" id="telefono" required>
+
+        <label for="barrio">Barrio:</label>
+        <input type="text" id="barrio" required>
+
+        <label for="carrera">Carrera:</label>
+        <input type="text" id="carrera" required>
+
+        <label for="semestre">Semestre:</label>
+        <input type="number" id="semestre" min="1" max="10" required>
+
+        <label for="nacimiento">Año de nacimiento:</label>
+        <input type="number" id="nacimiento" min="1970" max="2025" required>
+
+        <button type="submit">Guardar cambios</button>
+      </form>
+    </section>
+
+    <!-- Progreso general -->
+    <section id="progresoGeneral" class="perfil-section">
+      <h2>Progreso general</h2>
+      <div id="resumenProgreso"></div>
+      <div class="barra-progreso">
+        <div class="barra" id="barraProgresoGlobal"></div>
+        <span id="porcentajeGlobal">0%</span>
+      </div>
+
+      <h3>Cursos completados</h3>
+      <ul id="listaCompletados"></ul>
+    </section>
+  </main>
+
+  <script>
+  document.addEventListener("DOMContentLoaded", () => {
+    // Verificar sesión
+    const current = JSON.parse(localStorage.getItem("currentUser") || "null");
+    if (!current) {
+      alert("Inicia sesión primero.");
+      return (window.location.href = "login.html");
+    }
+
+    const users = JSON.parse(localStorage.getItem("users")) || [];
+    const user = users.find(u => u.email === current.email);
+    if (!user) return alert("Usuario no encontrado.");
+
+    const form = document.getElementById("perfilForm");
+
+    // Cargar datos personales
+    form.nombre.value = user.name;
+    form.correo.value = user.email;
+    form.telefono.value = user.telefono || "";
+    form.barrio.value = user.barrio || "";
+    form.carrera.value = user.carrera || "";
+    form.semestre.value = user.semestre || "";
+    form.nacimiento.value = user.nacimiento || "";
+
+    // Guardar cambios
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      user.telefono = form.telefono.value.trim();
+      user.barrio = form.barrio.value.trim();
+      user.carrera = form.carrera.value.trim();
+      user.semestre = form.semestre.value.trim();
+      user.nacimiento = form.nacimiento.value.trim();
+
+      localStorage.setItem("users", JSON.stringify(users));
+      alert("Perfil actualizado ✅");
+    });
+
+    // ===============================
+    // 📈 PROGRESO GLOBAL
+    // ===============================
+    const resumen = document.getElementById("resumenProgreso");
+    const barraGlobal = document.getElementById("barraProgresoGlobal");
+    const porcentajeGlobal = document.getElementById("porcentajeGlobal");
+    const listaCompletados = document.getElementById("listaCompletados");
+
+    const cursos = JSON.parse(localStorage.getItem("cursos")) || [];
+    const progreso = JSON.parse(localStorage.getItem("progresoTareas")) || {};
+
+    let cursosInscritos = [];
+    let totalPorcentajes = 0;
+    let cursosCompletos = [];
+
+    cursos.forEach((curso) => {
+      const inscrito = curso.estudiantes?.some(e => e.email === user.email);
+      if (!inscrito || !curso.tareas || curso.tareas.length === 0) return;
+
+      cursosInscritos.push(curso);
+      const tareasTotales = curso.tareas.length;
+      const completadas = (progreso[user.email]?.[curso.nombre]?.length) || 0;
+      const porcentaje = Math.round((completadas / tareasTotales) * 100);
+      totalPorcentajes += porcentaje;
+
+      if (porcentaje === 100) cursosCompletos.push(curso.nombre);
+    });
+
+    const promedio = cursosInscritos.length > 0
+      ? Math.round(totalPorcentajes / cursosInscritos.length)
+      : 0;
+
+    resumen.innerHTML = `
+      <p><strong>Cursos inscritos:</strong> ${cursosInscritos.length}</p>
+      <p><strong>Progreso promedio:</strong> ${promedio}%</p>
+    `;
+
+    barraGlobal.style.width = `${promedio}%`;
+    porcentajeGlobal.textContent = `${promedio}%`;
+
+    // Mostrar cursos completados
+    if (cursosCompletos.length > 0) {
+      listaCompletados.innerHTML = cursosCompletos
+        .map(c => `<li>✅ ${c}</li>`)
+        .join("");
+    } else {
+      listaCompletados.innerHTML = "<li>No has completado ningún curso todavía.</li>";
+    }
+
+    // Cerrar sesión
+    const logout = document.getElementById("logoutBtn");
+    logout.addEventListener("click", () => {
+      localStorage.removeItem("currentUser");
+      alert("Sesión cerrada.");
+      window.location.href = "index.html";
+    });
+  });
+  </script>
+</body>
+</html>
