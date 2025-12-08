@@ -1,42 +1,80 @@
 document.addEventListener("DOMContentLoaded", () => {
-  // ✅ Verificar sesión de administrador
+ 
   const current = JSON.parse(localStorage.getItem("currentUser") || "null");
   if (!current || current.role !== "admin") {
     alert("Acceso restringido a administradores.");
     return (window.location.href = "login.html");
   }
 
-  // 🎯 Elementos del DOM
+  //  Elementos del DOM
   const formCurso = document.getElementById("formCurso");
   const listaCursos = document.getElementById("listaCursos");
   const formTarea = document.getElementById("formTarea");
   const selectCurso = document.getElementById("cursoTarea");
   const listaTareas = document.getElementById("listaTareas");
 
-  // 📦 Datos en localStorage
-  let cursos = JSON.parse(localStorage.getItem("cursos")) || [];
-  let solicitudes = JSON.parse(localStorage.getItem("solicitudes")) || [];
-  let editando = null;
+  //  Datos en localStorage
+  let cursos = JSON.parse(localStorage.getItem("cursos") || "[]");
+  let solicitudes = JSON.parse(localStorage.getItem("solicitudes") || "[]");
+  let editando = null; // índice del curso que se está editando
 
-  // 🚀 Render inicial
+  
+  //  SNAPSHOT GLOBAL SOLO JSON
+
+  function getAppData() {
+    const users = JSON.parse(localStorage.getItem("users") || "[]");
+    const cursosLS = JSON.parse(localStorage.getItem("cursos") || "[]");
+    const solicitudesLS = JSON.parse(localStorage.getItem("solicitudes") || "[]");
+    const progresoTareas = JSON.parse(
+      localStorage.getItem("progresoTareas") || "{}"
+    );
+
+    return { users, cursos: cursosLS, solicitudes: solicitudesLS, progresoTareas };
+  }
+
+  function updateDatosJSON() {
+    const data = getAppData();
+    const jsonStr = JSON.stringify(data, null, 2);
+    localStorage.setItem("datosJSON", jsonStr);
+  }
+
+ 
+  //  Guardar cursos / solicitudes
+ 
+  function guardarCursos() {
+    localStorage.setItem("cursos", JSON.stringify(cursos));
+    updateDatosJSON();
+  }
+
+  function guardarSolicitudes() {
+    localStorage.setItem("solicitudes", JSON.stringify(solicitudes));
+    updateDatosJSON();
+  }
+
+
+  //  Render inicial
+ 
   renderCursos();
-  renderSolicitudes();
   renderCursosEnSelect();
   renderTareas();
+  renderSolicitudes();
+  updateDatosJSON();
 
-  // =========================
-  // 🏫 CREAR / EDITAR CURSOS
-  // =========================
+  //  CREAR / EDITAR CURSOS
+  
   formCurso.addEventListener("submit", (e) => {
     e.preventDefault();
 
     const nombre = document.getElementById("nombreCurso").value.trim();
     const descripcion = document.getElementById("descripcionCurso").value.trim();
     const instructor = document.getElementById("instructorCurso").value.trim();
-    const limite = parseInt(document.getElementById("limiteCurso").value.trim(), 10);
+    const limite = parseInt(
+      document.getElementById("limiteCurso").value.trim(),
+      10
+    );
 
     if (!nombre || !descripcion || !instructor || !limite) {
-      alert("Completa todos los campos.");
+      alert("Completa todos los campos del curso.");
       return;
     }
 
@@ -62,17 +100,24 @@ document.addEventListener("DOMContentLoaded", () => {
       alert("Curso creado 🎓");
     }
 
-    localStorage.setItem("cursos", JSON.stringify(cursos));
+    guardarCursos();
     formCurso.reset();
     renderCursos();
     renderCursosEnSelect();
+    renderTareas();
   });
 
-  // =========================
-  // 📋 RENDERIZAR CURSOS
-  // =========================
+
+  //  RENDERIZAR CURSOS
+
   function renderCursos() {
     listaCursos.innerHTML = "";
+
+    if (cursos.length === 0) {
+      listaCursos.innerHTML = "<li>No hay cursos creados todavía.</li>";
+      return;
+    }
+
     cursos.forEach((curso, index) => {
       if (!curso.estudiantes) curso.estudiantes = [];
       if (!curso.tareas) curso.tareas = [];
@@ -90,7 +135,7 @@ document.addEventListener("DOMContentLoaded", () => {
       listaCursos.appendChild(li);
     });
 
-    // 🧍‍♂️ Ver estudiantes
+    // Eventos de botones
     document.querySelectorAll(".verEstudiantes").forEach((btn) =>
       btn.addEventListener("click", (e) => {
         const curso = cursos[e.target.dataset.index];
@@ -98,7 +143,6 @@ document.addEventListener("DOMContentLoaded", () => {
       })
     );
 
-    // ✏️ Editar curso
     document.querySelectorAll(".editar").forEach((btn) =>
       btn.addEventListener("click", (e) => {
         const index = e.target.dataset.index;
@@ -108,27 +152,27 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("instructorCurso").value = curso.instructor;
         document.getElementById("limiteCurso").value = curso.limite;
         editando = index;
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        alert("Editando curso. Guarda para aplicar cambios.");
       })
     );
 
-    // 🗑️ Eliminar curso
     document.querySelectorAll(".eliminar").forEach((btn) =>
       btn.addEventListener("click", (e) => {
         const index = e.target.dataset.index;
-        if (confirm("¿Eliminar este curso?")) {
-          cursos.splice(index, 1);
-          localStorage.setItem("cursos", JSON.stringify(cursos));
-          renderCursos();
-          renderCursosEnSelect();
-        }
+        const confirmar = confirm(
+          "¿Seguro que deseas eliminar este curso y sus tareas?"
+        );
+        if (!confirmar) return;
+
+        cursos.splice(index, 1);
+        guardarCursos();
+        renderCursos();
+        renderCursosEnSelect();
+        renderTareas();
       })
     );
   }
 
-  // =========================
-  // 📘 MOSTRAR ESTUDIANTES EN UN CURSO
-  // =========================
   function mostrarEstudiantes(curso) {
     const lista = curso.estudiantes || [];
     if (lista.length === 0) {
@@ -138,48 +182,55 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let texto = `👥 Estudiantes en ${curso.nombre}:\n\n`;
     lista.forEach((est, i) => {
-      texto += `${i + 1}. ${est.name || est.email} (${est.email})\n`;
+      texto += `${i + 1}. ${est.email}\n`;
     });
 
-    const eliminar = prompt(
-      texto + "\nIngresa el correo del estudiante a eliminar (o deja vacío para cancelar):"
-    );
-
-    if (eliminar) {
-      const index = curso.estudiantes.findIndex((e) => e.email === eliminar);
-      if (index !== -1) {
-        curso.estudiantes.splice(index, 1);
-        localStorage.setItem("cursos", JSON.stringify(cursos));
-        alert("Estudiante eliminado del curso.");
-        renderCursos();
-      } else {
-        alert("No se encontró ese estudiante en el curso.");
-      }
-    }
+    alert(texto);
   }
 
-  // =========================
-  // 📚 RENDERIZAR CURSOS EN SELECT (para tareas)
-  // =========================
+
+  //  SELECT DE CURSOS PARA TAREAS
+
   function renderCursosEnSelect() {
+    if (!selectCurso) return;
+
     selectCurso.innerHTML = "";
-    cursos.forEach((curso, i) => {
+    if (cursos.length === 0) {
       const opt = document.createElement("option");
-      opt.value = i;
+      opt.value = "";
+      opt.textContent = "No hay cursos";
+      selectCurso.appendChild(opt);
+      return;
+    }
+
+    cursos.forEach((curso, index) => {
+      const opt = document.createElement("option");
+      opt.value = index;
       opt.textContent = curso.nombre;
       selectCurso.appendChild(opt);
     });
   }
 
-  // =========================
-  // 🧾 CREAR / EDITAR / ELIMINAR TAREAS
-  // =========================
+  
   formTarea.addEventListener("submit", (e) => {
     e.preventDefault();
 
-    const indexCurso = selectCurso.value;
+    if (!selectCurso || selectCurso.value === "") {
+      alert("Primero crea y selecciona un curso.");
+      return;
+    }
+
+    const indexCurso = parseInt(selectCurso.value, 10);
+    const curso = cursos[indexCurso];
+    if (!curso) {
+      alert("Curso no válido.");
+      return;
+    }
+
     const titulo = document.getElementById("tituloTarea").value.trim();
-    const descripcion = document.getElementById("descripcionTarea").value.trim();
+    const descripcion = document
+      .getElementById("descripcionTarea")
+      .value.trim();
     const fecha = document.getElementById("fechaTarea").value;
 
     if (!titulo || !descripcion || !fecha) {
@@ -187,160 +238,133 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    // Si estamos editando una tarea existente
-    if (formTarea.dataset.editando === "true") {
-      const cursoIndex = parseInt(formTarea.dataset.cursoIndex);
-      const tareaIndex = parseInt(formTarea.dataset.tareaIndex);
-      cursos[cursoIndex].tareas[tareaIndex] = { titulo, descripcion, fecha };
-      alert("Tarea actualizada ✅");
-      delete formTarea.dataset.editando;
-      delete formTarea.dataset.cursoIndex;
-      delete formTarea.dataset.tareaIndex;
-    } else {
-      cursos[indexCurso].tareas.push({ titulo, descripcion, fecha });
-      alert("Tarea creada ✅");
-    }
+    if (!curso.tareas) curso.tareas = [];
+    curso.tareas.push({ titulo, descripcion, fecha });
 
-    localStorage.setItem("cursos", JSON.stringify(cursos));
+    guardarCursos();
     formTarea.reset();
     renderTareas();
+    alert("Tarea creada ✅");
   });
 
-  // =========================
-  // 📋 RENDERIZAR TAREAS
-  // =========================
   function renderTareas() {
     listaTareas.innerHTML = "";
+
     cursos.forEach((curso, iCurso) => {
       if (!curso.tareas || curso.tareas.length === 0) return;
 
-      const div = document.createElement("div");
-      div.className = "curso-tareas";
-      div.innerHTML = `<h3>${curso.nombre}</h3>`;
+      const cont = document.createElement("div");
+      cont.className = "curso-tareas";
+      cont.innerHTML = `<h3>${curso.nombre}</h3>`;
 
       const ul = document.createElement("ul");
-
       curso.tareas.forEach((t, iTarea) => {
         const li = document.createElement("li");
         li.innerHTML = `
-          <strong>${t.titulo}</strong> — vence: ${t.fecha}<br>
-          <em>${t.descripcion}</em><br>
-          <button class="editarTarea" data-curso="${iCurso}" data-tarea="${iTarea}">✏️ Editar</button>
-          <button class="eliminarTarea" data-curso="${iCurso}" data-tarea="${iTarea}">🗑️ Eliminar</button>
+          <strong>${t.titulo}</strong> — ${t.descripcion} (vence: ${t.fecha})
+          <button class="eliminarTarea" data-curso="${iCurso}" data-tarea="${iTarea}">Eliminar</button>
         `;
         ul.appendChild(li);
       });
 
-      div.appendChild(ul);
-      listaTareas.appendChild(div);
+      cont.appendChild(ul);
+      listaTareas.appendChild(cont);
     });
 
-    // ✏️ Editar tarea
-    document.querySelectorAll(".editarTarea").forEach((btn) =>
-      btn.addEventListener("click", (e) => {
-        const iCurso = e.target.dataset.curso;
-        const iTarea = e.target.dataset.tarea;
-        const tarea = cursos[iCurso].tareas[iTarea];
-
-        document.getElementById("cursoTarea").value = iCurso;
-        document.getElementById("tituloTarea").value = tarea.titulo;
-        document.getElementById("descripcionTarea").value = tarea.descripcion;
-        document.getElementById("fechaTarea").value = tarea.fecha;
-
-        // Marcamos que estamos editando
-        formTarea.dataset.editando = "true";
-        formTarea.dataset.cursoIndex = iCurso;
-        formTarea.dataset.tareaIndex = iTarea;
-
-        alert("Editando tarea: " + tarea.titulo);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      })
-    );
-
-    // 🗑️ Eliminar tarea
     document.querySelectorAll(".eliminarTarea").forEach((btn) =>
       btn.addEventListener("click", (e) => {
-        const iCurso = e.target.dataset.curso;
-        const iTarea = e.target.dataset.tarea;
-        const tarea = cursos[iCurso].tareas[iTarea];
+        const iCurso = parseInt(e.target.dataset.curso, 10);
+        const iTarea = parseInt(e.target.dataset.tarea, 10);
+        const curso = cursos[iCurso];
+        if (!curso || !curso.tareas) return;
 
-        if (confirm(`¿Eliminar la tarea "${tarea.titulo}"?`)) {
-          cursos[iCurso].tareas.splice(iTarea, 1);
-          localStorage.setItem("cursos", JSON.stringify(cursos));
-          alert("Tarea eliminada 🗑️");
-          renderTareas();
-        }
+        const confirmar = confirm("¿Eliminar esta tarea?");
+        if (!confirmar) return;
+
+        curso.tareas.splice(iTarea, 1);
+        guardarCursos();
+        renderTareas();
       })
     );
   }
 
-  // =========================
-  // 📨 RENDERIZAR SOLICITUDES CON PERFIL
-  // =========================
+ 
+  //  SOLICITUDES DE INGRESO
+
+
   function renderSolicitudes() {
     const main = document.querySelector("main");
-    const seccion = document.createElement("section");
-    seccion.classList.add("admin-section");
-    seccion.innerHTML = "<h2>Solicitudes de ingreso</h2>";
-    const lista = document.createElement("ul");
-    seccion.appendChild(lista);
-    main.appendChild(seccion);
+    if (!main) return;
 
-    const pendientes = solicitudes.filter((s) => s.estado === "pendiente");
-    const users = JSON.parse(localStorage.getItem("users") || "[]");
+    let section = document.getElementById("solicitudesSection");
+    if (section) section.remove();
 
-    if (pendientes.length === 0) {
-      lista.innerHTML = "<p>No hay solicitudes pendientes.</p>";
+    section = document.createElement("section");
+    section.id = "solicitudesSection";
+    section.className = "admin-section";
+    section.innerHTML = "<h2>Solicitudes de ingreso</h2>";
+    main.appendChild(section);
+
+    if (!solicitudes || solicitudes.length === 0) {
+      section.innerHTML += "<p>No hay solicitudes registradas.</p>";
       return;
     }
 
-    pendientes.forEach((s, i) => {
-      const user = users.find((u) => u.email === s.usuario);
-      const perfilHTML = user
-        ? `
-          <div class="perfil-solicitud">
-            <p><strong>Nombre:</strong> ${user.name}</p>
-            <p><strong>Carrera:</strong> ${user.carrera || "-"}</p>
-            <p><strong>Semestre:</strong> ${user.semestre || "-"}</p>
-            <p><strong>Teléfono:</strong> ${user.telefono || "-"}</p>
-          </div>`
-        : "";
-
+    const ul = document.createElement("ul");
+    solicitudes.forEach((solicitud, index) => {
       const li = document.createElement("li");
       li.innerHTML = `
-        <strong>${s.usuario}</strong> solicita unirse a <em>${s.curso}</em>
-        ${perfilHTML}
-        <button class="aceptar" data-index="${i}">Aceptar</button>
-        <button class="rechazar" data-index="${i}">Rechazar</button>
+        <strong>Usuario:</strong> ${solicitud.usuario}<br>
+        <strong>Curso:</strong> ${solicitud.curso}<br>
+        <strong>Estado:</strong> ${solicitud.estado}<br>
+        <button class="aceptar" data-index="${index}">Aceptar</button>
+        <button class="rechazar" data-index="${index}">Rechazar</button>
       `;
-      lista.appendChild(li);
+      ul.appendChild(li);
     });
+    section.appendChild(ul);
 
-    // ✅ Aceptar solicitud
-    document.querySelectorAll(".aceptar").forEach((btn) =>
+    // Aceptar solicitud
+    section.querySelectorAll(".aceptar").forEach((btn) =>
       btn.addEventListener("click", (e) => {
-        const index = e.target.dataset.index;
+        const index = parseInt(e.target.dataset.index, 10);
         const solicitud = solicitudes[index];
+        if (!solicitud || solicitud.estado === "aceptado") return;
+
         const curso = cursos.find((c) => c.nombre === solicitud.curso);
+        if (!curso) {
+          alert("Curso no encontrado.");
+          return;
+        }
         if (!curso.estudiantes) curso.estudiantes = [];
 
+        const yaExiste = curso.estudiantes.some(
+          (est) => est.email === solicitud.usuario
+        );
+        if (!yaExiste) {
+          curso.estudiantes.push({ email: solicitud.usuario });
+        }
+
         solicitud.estado = "aceptado";
-        curso.estudiantes.push({ email: solicitud.usuario });
-        localStorage.setItem("solicitudes", JSON.stringify(solicitudes));
-        localStorage.setItem("cursos", JSON.stringify(cursos));
+        guardarCursos();
+        guardarSolicitudes();
         alert("Solicitud aceptada ✅");
-        location.reload();
+        renderCursos();
+        renderSolicitudes();
       })
     );
 
-    // ❌ Rechazar solicitud
-    document.querySelectorAll(".rechazar").forEach((btn) =>
+    // Rechazar solicitud
+    section.querySelectorAll(".rechazar").forEach((btn) =>
       btn.addEventListener("click", (e) => {
-        const index = e.target.dataset.index;
-        solicitudes[index].estado = "rechazado";
-        localStorage.setItem("solicitudes", JSON.stringify(solicitudes));
+        const index = parseInt(e.target.dataset.index, 10);
+        const solicitud = solicitudes[index];
+        if (!solicitud) return;
+
+        solicitud.estado = "rechazado";
+        guardarSolicitudes();
         alert("Solicitud rechazada ❌");
-        location.reload();
+        renderSolicitudes();
       })
     );
   }
